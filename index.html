@@ -1,0 +1,1055 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<title>Tower Rush</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+  :root{
+    --bg:#0e1320;
+    --panel:#161c2e;
+    --line:#262d44;
+    --ink:#e8eef9;
+    --muted:#8d97b3;
+    --gold:#ffd166;
+    --hp:#ef476f;
+    --ok:#06d6a0;
+    --blue:#118ab2;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:radial-gradient(1200px 800px at 50% -10%,#1a2240 0%,var(--bg) 60%);color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Inter,"Helvetica Neue",Arial}
+  .wrap{min-height:100%;display:grid;place-items:center;padding:24px}
+  .app{display:grid;grid-template-columns:auto 240px;gap:16px;align-items:start}
+  .stage{
+    position:relative;border-radius:18px;overflow:hidden;
+    box-shadow:0 30px 80px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.04);
+    background:#0b1020;
+  }
+  canvas{display:block}
+  .hud{
+    position:absolute;left:0;right:0;top:0;padding:12px 16px;
+    display:flex;justify-content:space-between;align-items:center;gap:12px;
+    background:linear-gradient(180deg,rgba(7,10,22,.85),rgba(7,10,22,0));
+    pointer-events:none;font-variant-numeric:tabular-nums;
+  }
+  .pill{
+    background:rgba(20,26,46,.7);backdrop-filter: blur(8px);
+    border:1px solid rgba(255,255,255,.06);
+    padding:6px 10px;border-radius:999px;font-size:13px;display:flex;gap:8px;align-items:center;
+  }
+  .pill b{font-weight:600}
+  .dot{width:8px;height:8px;border-radius:50%}
+  .panel{
+    background:linear-gradient(180deg,var(--panel),#121828);
+    border:1px solid var(--line);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;
+    box-shadow:0 10px 30px rgba(0,0,0,.35);
+  }
+  .panel h3{margin:0 0 4px 0;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600}
+  .towers{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .tower-btn{
+    cursor:pointer;background:#0f1426;border:1px solid var(--line);border-radius:12px;padding:10px;
+    display:flex;flex-direction:column;gap:6px;align-items:center;transition:transform .12s, border-color .12s;
+    color:var(--ink);
+  }
+  .tower-btn:hover{transform:translateY(-1px);border-color:#3b4670}
+  .tower-btn.active{border-color:var(--gold);box-shadow:0 0 0 2px rgba(255,209,102,.18) inset}
+  .tower-btn .ico{width:44px;height:44px}
+  .tower-btn .name{font-size:12px;font-weight:600}
+  .tower-btn .cost{font-size:11px;color:var(--gold)}
+  .row{display:flex;gap:8px}
+  button.cta{
+    cursor:pointer;background:linear-gradient(180deg,#2a335a,#1a2244);color:var(--ink);
+    border:1px solid #38436e;border-radius:12px;padding:10px 12px;font-weight:600;
+  }
+  button.cta:hover{filter:brightness(1.1)}
+  button.cta.gold{background:linear-gradient(180deg,#f0b94a,#cf8f17);color:#1a1304;border-color:#a36d05}
+  .legend{font-size:12px;color:var(--muted);line-height:1.5}
+  .legend kbd{background:#1a2240;border:1px solid var(--line);border-bottom-width:2px;padding:1px 6px;border-radius:6px;font-size:11px;color:var(--ink)}
+  .footer{font-size:11px;color:var(--muted);text-align:center;margin-top:8px}
+  .toast{
+    position:absolute;left:50%;top:64px;transform:translateX(-50%);
+    background:rgba(7,10,22,.85);border:1px solid var(--line);border-radius:12px;
+    padding:8px 12px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;
+  }
+  .toast.show{opacity:1}
+  .gameover{
+    position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+    background:radial-gradient(600px 400px at 50% 50%, rgba(239,71,111,.25), rgba(7,10,22,.85));
+    backdrop-filter: blur(4px);
+  }
+  .gameover.show{display:flex}
+  .gameover .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px 28px;text-align:center;
+    box-shadow:0 30px 80px rgba(0,0,0,.55);
+  }
+  .gameover h2{margin:0 0 8px 0;font-size:22px}
+  .gameover p{margin:0 0 14px 0;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="app">
+    <div class="stage" id="stage">
+      <canvas id="game" width="864" height="576"></canvas>
+
+      <div class="hud">
+        <div class="pill"><span class="dot" style="background:var(--hp)"></span><b id="lives">20</b><span style="color:var(--muted)">жизни</span></div>
+        <div class="pill"><span class="dot" style="background:var(--gold)"></span><b id="gold">120</b><span style="color:var(--muted)">золото</span></div>
+        <div class="pill"><span class="dot" style="background:var(--ok)"></span><span style="color:var(--muted)">волна</span><b id="wave">0</b><span style="color:var(--muted)">/ 20</span></div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+
+      <div class="gameover" id="gameover">
+        <div class="card">
+          <h2 id="goTitle">Конец</h2>
+          <p id="goSub">Город пал. Попробуем ещё раз?</p>
+          <button class="cta gold" onclick="game.restart()">Начать заново</button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="panel">
+      <h3>Башни</h3>
+      <div class="towers" id="towers"></div>
+      <div class="row" style="margin-top:6px">
+        <button class="cta gold" id="startBtn" style="flex:1">Запустить волну</button>
+        <button class="cta" id="speedBtn">×1</button>
+      </div>
+      <h3 style="margin-top:8px">Выбрано</h3>
+      <div id="selection" class="legend">Кликни по башне на поле — увидишь её данные и сможешь улучшить или продать.</div>
+      <h3>Управление</h3>
+      <div class="legend">
+        <div>Поставить: клик по полю</div>
+        <div>Отмена выбора: <kbd>Esc</kbd></div>
+        <div>Скорость: <kbd>Space</kbd></div>
+      </div>
+      <div class="footer">Tower Rush · мини-MVP</div>
+    </aside>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   TOWER RUSH — single-file game
+   Грид-маршрут, 3 башни, 20 волн, частицы, прицельные линии.
+   ============================================================ */
+
+const TILE = 48;
+const COLS = 18;
+const ROWS = 12;
+const W = COLS * TILE;
+const H = ROWS * TILE;
+
+const canvas = document.getElementById("game");
+canvas.width = W; canvas.height = H;
+const ctx = canvas.getContext("2d");
+
+// ---------- Path (tile coordinates) ----------
+const PATH = [
+  [-1, 2], [3, 2], [3, 5], [7, 5], [7, 1], [11, 1],
+  [11, 6], [5, 6], [5, 9], [14, 9], [14, 4], [18, 4]
+];
+// Build pixel waypoints (center of tile)
+const waypoints = PATH.map(([cx, cy]) => ({x: cx*TILE + TILE/2, y: cy*TILE + TILE/2}));
+
+// Path occupancy set (tiles along the path are NOT buildable)
+const pathTiles = new Set();
+for (let i = 0; i < PATH.length - 1; i++) {
+  const [ax, ay] = PATH[i], [bx, by] = PATH[i+1];
+  if (ax === bx) {
+    const s = Math.min(ay,by), e = Math.max(ay,by);
+    for (let y=s; y<=e; y++) pathTiles.add(`${ax},${y}`);
+  } else {
+    const s = Math.min(ax,bx), e = Math.max(ax,bx);
+    for (let x=s; x<=e; x++) pathTiles.add(`${x},${ay}`);
+  }
+}
+
+// ---------- Towers definitions ----------
+const TOWER_TYPES = {
+  archer: {
+    name: "Стрелок", cost: 40, color: "#7ee787", accent:"#bff5c1",
+    range: 130, fireRate: 0.55, dmg: 9, projSpeed: 520, projColor:"#e8eef9",
+    desc: "Быстрый одиночный урон.",
+    upgrades: [{cost:60,dmg:14,range:150,fireRate:0.45},{cost:120,dmg:22,range:170,fireRate:0.35}]
+  },
+  cannon: {
+    name: "Пушка", cost: 75, color: "#ff8c42", accent:"#ffd166",
+    range: 110, fireRate: 1.1, dmg: 22, projSpeed: 360, projColor:"#ffd166",
+    splash: 38,
+    desc: "Урон по площади, медленная.",
+    upgrades: [{cost:120,dmg:40,splash:48},{cost:200,dmg:65,splash:62,range:130}]
+  },
+  frost: {
+    name: "Мороз", cost: 60, color: "#7cc4ff", accent:"#bfe1ff",
+    range: 120, fireRate: 0.8, dmg: 4, projSpeed: 460, projColor:"#bfe1ff",
+    slow: 0.45, slowDur: 1.2,
+    desc: "Замедляет врагов.",
+    upgrades: [{cost:90,slow:0.6,slowDur:1.6,dmg:7},{cost:150,slow:0.75,slowDur:2.2,dmg:12,range:140}]
+  }
+};
+
+// ---------- Game state ----------
+const game = {
+  gold: 120,
+  lives: 20,
+  wave: 0,
+  maxWave: 20,
+  speed: 1,
+  running: false,
+  ended: false,
+  selectedType: null,
+  hovered: null,
+  selectedTower: null,
+  towers: [],
+  enemies: [],
+  projectiles: [],
+  particles: [],
+  spawnQueue: [],
+  spawnTimer: 0,
+  enemyId: 0,
+  lastTime: performance.now(),
+  autoEnabled: true,
+  autoWaveTimer: 6, // first wave auto-starts in 6 sec
+  restart(){
+    this.gold = 120; this.lives = 20; this.wave = 0;
+    this.running = false; this.ended = false;
+    this.towers.length = 0; this.enemies.length = 0;
+    this.projectiles.length = 0; this.particles.length = 0;
+    this.spawnQueue.length = 0; this.selectedTower = null;
+    this.autoEnabled = true;
+    this.autoWaveTimer = 6;
+    document.getElementById("gameover").classList.remove("show");
+    syncHUD();
+    renderSelection();
+    updateStartBtn();
+  }
+};
+
+// ---------- Sprites: load + strip checkerboard background ----------
+const SPRITES = {};
+const SPRITE_FILES = {
+  archer: 'sprites/tower_archer.png',
+  cannon: 'sprites/tower_cannon.png',
+  frost:  'sprites/tower_frost.png',
+  grunt:  'sprites/enemy_grunt.png',
+  fast:   'sprites/enemy_fast.png',
+  tank:   'sprites/enemy_tank.png',
+  boss:   'sprites/enemy_boss.png',
+};
+
+function stripChecker(img){
+  // Returns a canvas with checkerboard background removed via corner color sampling + flood from edges
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0);
+  const W = c.width, H = c.height;
+  const data = g.getImageData(0, 0, W, H);
+  const px = data.data;
+
+  // Sample corner pixels (8 spots in each corner) — these are guaranteed background
+  const samples = [];
+  function sample(x, y){
+    const i = (y*W + x)*4;
+    samples.push([px[i], px[i+1], px[i+2]]);
+  }
+  for (let dx=0; dx<32; dx+=4) for (let dy=0; dy<32; dy+=4) {
+    sample(dx, dy);
+    sample(W-1-dx, dy);
+    sample(dx, H-1-dy);
+    sample(W-1-dx, H-1-dy);
+  }
+
+  // dedupe similar samples
+  const uniq = [];
+  for (const s of samples){
+    let dup = false;
+    for (const u of uniq) if (Math.abs(u[0]-s[0])<6 && Math.abs(u[1]-s[1])<6 && Math.abs(u[2]-s[2])<6) { dup=true; break; }
+    if (!dup) uniq.push(s);
+  }
+
+  // Tolerance: aggressive on near-gray, conservative on saturated colors (to keep metallic parts)
+  function isBg(r, g, b){
+    // gray-only filter — checker is achromatic
+    const maxc = Math.max(r,g,b), minc = Math.min(r,g,b);
+    const sat = maxc - minc; // 0 = perfectly gray
+    if (sat > 14) return false; // colorful pixel — keep
+    for (const s of uniq){
+      const ms = Math.max(s[0],s[1],s[2]) - Math.min(s[0],s[1],s[2]);
+      if (ms > 14) continue;
+      if (Math.abs(r-s[0])<16 && Math.abs(g-s[1])<16 && Math.abs(b-s[2])<16) return true;
+    }
+    return false;
+  }
+
+  // Flood-fill from all 4 edges so we don't eat interior near-gray pixels (e.g. metal)
+  const visited = new Uint8Array(W*H);
+  const queue = [];
+  function push(x,y){
+    if (x<0||y<0||x>=W||y>=H) return;
+    const idx = y*W + x;
+    if (visited[idx]) return;
+    const p = idx*4;
+    if (!isBg(px[p], px[p+1], px[p+2])) return;
+    visited[idx] = 1;
+    queue.push(x, y);
+  }
+  for (let x=0;x<W;x++) { push(x,0); push(x,H-1); }
+  for (let y=0;y<H;y++) { push(0,y); push(W-1,y); }
+  while (queue.length){
+    const y = queue.pop(), x = queue.pop();
+    push(x+1,y); push(x-1,y); push(x,y+1); push(x,y-1);
+  }
+  for (let i=0;i<visited.length;i++){
+    if (visited[i]) px[i*4+3] = 0;
+  }
+
+  // Feather edge: pixels adjacent to transparent get half-alpha & slight desaturation
+  // (optional polish; skip for speed)
+
+  g.putImageData(data, 0, 0);
+  return c;
+}
+
+for (const k in SPRITE_FILES) {
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => { SPRITES[k] = stripChecker(img); };
+  img.onerror = () => { console.warn("sprite load failed", k); };
+  img.src = SPRITE_FILES[k];
+}
+window.game = game;
+
+// ---------- HUD helpers ----------
+function syncHUD(){
+  document.getElementById("lives").textContent = game.lives;
+  document.getElementById("gold").textContent = game.gold;
+  document.getElementById("wave").textContent = game.wave;
+}
+function toast(msg){
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(()=>t.classList.remove("show"), 1400);
+}
+
+// ---------- Tower palette UI ----------
+const towersDiv = document.getElementById("towers");
+function towerIcon(type){
+  const t = TOWER_TYPES[type];
+  return `<svg class="ico" viewBox="0 0 44 44">
+    <defs><radialGradient id="g-${type}" cx=".5" cy=".4" r=".7"><stop offset="0" stop-color="${t.accent}"/><stop offset="1" stop-color="${t.color}"/></radialGradient></defs>
+    <rect x="6" y="28" width="32" height="10" rx="3" fill="#1a2240" stroke="#38436e"/>
+    <polygon points="22,6 34,22 10,22" fill="url(#g-${type})" stroke="#0c1124"/>
+    <circle cx="22" cy="20" r="3" fill="#0c1124"/>
+  </svg>`;
+}
+for (const k of Object.keys(TOWER_TYPES)) {
+  const t = TOWER_TYPES[k];
+  const el = document.createElement("button");
+  el.className = "tower-btn";
+  el.dataset.type = k;
+  el.innerHTML = `${towerIcon(k)}<div class="name">${t.name}</div><div class="cost">${t.cost} 💰</div>`;
+  el.title = t.desc;
+  el.addEventListener("click", () => selectType(k));
+  towersDiv.appendChild(el);
+}
+function selectType(type){
+  game.selectedType = (game.selectedType === type) ? null : type;
+  for (const btn of towersDiv.querySelectorAll(".tower-btn")) {
+    btn.classList.toggle("active", btn.dataset.type === game.selectedType);
+  }
+}
+
+// ---------- Buttons ----------
+const startBtn = document.getElementById("startBtn");
+startBtn.addEventListener("click", ()=>{
+  // manual click starts immediately, cancels countdown
+  game.autoWaveTimer = 0;
+  if (!game.running && game.spawnQueue.length===0 && game.enemies.length===0) startWave();
+});
+document.getElementById("speedBtn").addEventListener("click", toggleSpeed);
+document.addEventListener("keydown", (e)=>{
+  if (e.code === "Space") { e.preventDefault(); toggleSpeed(); }
+  if (e.code === "Escape") { game.selectedType = null; game.selectedTower = null; renderSelection(); for (const b of towersDiv.querySelectorAll(".tower-btn")) b.classList.remove("active"); }
+});
+function toggleSpeed(){
+  game.speed = game.speed === 1 ? 2 : (game.speed === 2 ? 3 : 1);
+  document.getElementById("speedBtn").textContent = "×"+game.speed;
+}
+function updateStartBtn(){
+  if (game.ended) { startBtn.textContent = "—"; return; }
+  if (game.running || game.spawnQueue.length>0 || game.enemies.length>0) {
+    startBtn.textContent = `Идёт волна ${game.wave}`;
+    return;
+  }
+  if (game.autoEnabled && game.autoWaveTimer > 0) {
+    startBtn.textContent = `Авто-волна через ${game.autoWaveTimer.toFixed(1)}с · клик = сейчас`;
+  } else {
+    startBtn.textContent = "Запустить волну";
+  }
+}
+
+// ---------- Mouse on canvas ----------
+canvas.addEventListener("mousemove", (e)=>{
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) * (canvas.width / r.width);
+  const y = (e.clientY - r.top) * (canvas.height / r.height);
+  game.hovered = { x, y, col: Math.floor(x/TILE), row: Math.floor(y/TILE) };
+});
+canvas.addEventListener("mouseleave", ()=> game.hovered = null);
+canvas.addEventListener("click", (e)=>{
+  if (!game.hovered) return;
+  const {col,row,x,y} = game.hovered;
+
+  // 1) click on existing tower → select
+  const hit = game.towers.find(t => (t.col===col && t.row===row));
+  if (hit) { game.selectedTower = hit; renderSelection(); return; }
+
+  // 2) place new tower
+  if (!game.selectedType) { game.selectedTower = null; renderSelection(); return; }
+  const t = TOWER_TYPES[game.selectedType];
+  if (!canBuild(col,row)) { toast("Здесь нельзя ставить"); return; }
+  if (game.gold < t.cost) { toast("Не хватает золота"); return; }
+  game.gold -= t.cost;
+  const tower = makeTower(game.selectedType, col, row);
+  game.towers.push(tower);
+  game.selectedTower = tower;
+  renderSelection();
+  syncHUD();
+});
+
+function canBuild(col,row){
+  if (col<0||row<0||col>=COLS||row>=ROWS) return false;
+  if (pathTiles.has(`${col},${row}`)) return false;
+  if (game.towers.some(t=>t.col===col && t.row===row)) return false;
+  return true;
+}
+function makeTower(type, col, row){
+  const def = TOWER_TYPES[type];
+  return {
+    type, def, col, row, level: 0,
+    x: col*TILE + TILE/2, y: row*TILE + TILE/2,
+    range: def.range, fireRate: def.fireRate, dmg: def.dmg,
+    splash: def.splash || 0, slow: def.slow || 0, slowDur: def.slowDur || 0,
+    cd: 0, angle: -Math.PI/2,
+    spent: def.cost,
+    fireFlash: 0, // muzzle flash timer
+    breathe: Math.random()*Math.PI*2, // idle breathe phase
+  };
+}
+
+// ---------- Selection panel ----------
+const selectionDiv = document.getElementById("selection");
+function renderSelection(){
+  const t = game.selectedTower;
+  if (!t) { selectionDiv.innerHTML = `<span style="color:var(--muted)">Кликни по полю или по башне.</span>`; return; }
+  const def = t.def;
+  const nextUp = def.upgrades[t.level];
+  const sellPrice = Math.floor(t.spent * 0.6);
+  selectionDiv.innerHTML = `
+    <div style="font-size:13px;color:var(--ink);margin-bottom:6px"><b>${def.name}</b> · ур.${t.level+1}</div>
+    <div class="legend" style="margin-bottom:8px">
+      Урон: <b style="color:var(--ink)">${t.dmg}</b> · радиус: <b style="color:var(--ink)">${Math.round(t.range)}</b> · скорость: <b style="color:var(--ink)">${(1/t.fireRate).toFixed(1)}/с</b>
+      ${t.splash?`· splash ${t.splash}`:""}
+      ${t.slow?`· slow ${(t.slow*100)|0}%`:""}
+    </div>
+    <div class="row">
+      ${nextUp ? `<button class="cta gold" id="upBtn" style="flex:1">Улучшить · ${nextUp.cost} 💰</button>` : `<button class="cta" style="flex:1" disabled>Макс. уровень</button>`}
+      <button class="cta" id="sellBtn">Продать · ${sellPrice} 💰</button>
+    </div>
+  `;
+  const upBtn = document.getElementById("upBtn");
+  if (upBtn) upBtn.addEventListener("click", ()=>{
+    if (game.gold < nextUp.cost) return toast("Не хватает золота");
+    game.gold -= nextUp.cost; t.spent += nextUp.cost;
+    for (const k of Object.keys(nextUp)) if (k!=="cost") t[k] = nextUp[k];
+    t.level++;
+    syncHUD(); renderSelection();
+  });
+  document.getElementById("sellBtn").addEventListener("click", ()=>{
+    game.gold += sellPrice;
+    game.towers = game.towers.filter(x=>x!==t);
+    game.selectedTower = null;
+    syncHUD(); renderSelection();
+  });
+}
+renderSelection();
+
+// ---------- Waves ----------
+function startWave(){
+  if (game.ended) return;
+  if (game.spawnQueue.length>0 || game.enemies.length>0) return; // already running
+  game.wave++;
+  if (game.wave > game.maxWave) { return endGame(true); }
+  syncHUD();
+
+  // composition scales with wave
+  const w = game.wave;
+  const count = 6 + Math.floor(w * 1.6);
+  const queue = [];
+  for (let i=0;i<count;i++){
+    let kind = "grunt";
+    const r = Math.random();
+    if (w >= 3 && r < 0.18) kind = "fast";
+    else if (w >= 5 && r < 0.10) kind = "tank";
+    else if (w >= 8 && i === count-1 && w%3===0) kind = "boss";
+    queue.push({ kind, delay: 0.55 - Math.min(0.35, w*0.015) });
+  }
+  game.spawnQueue = queue;
+  game.spawnTimer = 0;
+  game.running = true;
+  toast(`Волна ${w} пошла`);
+  updateStartBtn();
+}
+
+function spawnEnemy(kind){
+  const tiers = {
+    grunt: { hp: 22 + game.wave*8, speed: 60, r: 13, color:"#a8b3d6", core:"#5c6996", reward: 5 },
+    fast:  { hp: 14 + game.wave*5, speed: 100, r: 11, color:"#7ee787", core:"#3ea05c", reward: 6 },
+    tank:  { hp: 60 + game.wave*22, speed: 42, r: 17, color:"#ff8c42", core:"#a64d18", reward: 12 },
+    boss:  { hp: 220 + game.wave*60, speed: 38, r: 22, color:"#c792ea", core:"#5b3f8a", reward: 40 },
+  };
+  const t = tiers[kind];
+  const start = waypoints[0];
+  game.enemies.push({
+    id: ++game.enemyId,
+    kind, hp: t.hp, hpMax: t.hp, speed: t.speed, r: t.r, color: t.color, core: t.core,
+    reward: t.reward,
+    x: start.x, y: start.y, wp: 1, slowT: 0, slowMul: 1,
+    bob: Math.random()*Math.PI*2,
+    walkPhase: Math.random()*Math.PI*2, // step phase
+    facing: 1, // -1 left, +1 right (flip horizontally)
+    moveAng: 0,
+    hitFlash: 0, // shake/flash timer
+    deathT: 0,   // death anim timer
+  });
+}
+
+// ---------- Combat ----------
+function distance(a,b){ const dx=a.x-b.x, dy=a.y-b.y; return Math.hypot(dx,dy); }
+
+function step(dt){
+  // auto-wave countdown (only when no wave is active)
+  if (game.autoEnabled && !game.running && game.spawnQueue.length===0 && game.enemies.length===0 && !game.ended) {
+    if (game.autoWaveTimer > 0) {
+      game.autoWaveTimer -= dt;
+      if (game.autoWaveTimer <= 0) { game.autoWaveTimer = 0; startWave(); }
+      updateStartBtn();
+    }
+  }
+
+  // spawn
+  if (game.spawnQueue.length > 0) {
+    game.spawnTimer -= dt;
+    if (game.spawnTimer <= 0) {
+      const next = game.spawnQueue.shift();
+      spawnEnemy(next.kind);
+      game.spawnTimer = next.delay;
+    }
+  }
+
+  // enemies move
+  for (const e of game.enemies) {
+    if (e.deathT > 0) { e.deathT -= dt; if (e.deathT <= 0) e.dead = true; continue; }
+    if (e.slowT > 0) { e.slowT -= dt; if (e.slowT<=0) e.slowMul = 1; }
+    if (e.hitFlash > 0) e.hitFlash -= dt;
+    const target = waypoints[e.wp];
+    if (!target) continue;
+    const dx = target.x - e.x, dy = target.y - e.y;
+    const d = Math.hypot(dx,dy);
+    const step = e.speed * e.slowMul * dt;
+    if (d <= step) {
+      e.x = target.x; e.y = target.y; e.wp++;
+      if (e.wp >= waypoints.length) {
+        e.dead = true; e.reached = true;
+        game.lives -= e.kind === "boss" ? 5 : 1;
+        if (game.lives <= 0) game.lives = 0;
+        syncHUD();
+        for (let i=0;i<10;i++) spawnParticle(e.x,e.y,"#ef476f");
+      }
+    } else {
+      e.x += dx/d * step; e.y += dy/d * step;
+      e.moveAng = Math.atan2(dy, dx);
+      e.facing = (dx >= 0) ? 1 : -1;
+    }
+    // step phase: faster cadence for faster enemies, slower for tank/boss
+    const cadence = (e.kind === "tank" || e.kind === "boss") ? 5 : (e.kind === "fast" ? 14 : 9);
+    e.walkPhase += dt * cadence * e.slowMul;
+    e.bob += dt*6;
+  }
+
+  // remove dead / reached
+  game.enemies = game.enemies.filter(e=>!e.dead);
+
+  // towers fire
+  for (const t of game.towers) {
+    t.cd -= dt;
+    if (t.fireFlash > 0) t.fireFlash -= dt;
+    t.breathe += dt * 1.4;
+    // find target: enemy with greatest path progress (wp + 1-distance to next) within range
+    let best=null, bestScore=-1;
+    for (const e of game.enemies) {
+      const d = distance(t,e);
+      if (d > t.range) continue;
+      const target = waypoints[e.wp];
+      const fromPrev = waypoints[e.wp-1] || target;
+      const segLen = Math.hypot(target.x-fromPrev.x, target.y-fromPrev.y) || 1;
+      const remain = Math.hypot(target.x-e.x, target.y-e.y);
+      const score = e.wp + (1 - remain/segLen);
+      if (score > bestScore) { bestScore = score; best = e; }
+    }
+    if (best) {
+      t.angle = Math.atan2(best.y - t.y, best.x - t.x);
+      if (t.cd <= 0) {
+        t.cd = t.fireRate;
+        fireProjectile(t, best);
+      }
+    }
+  }
+
+  // projectiles
+  for (const p of game.projectiles) {
+    if (p.target && !p.target.dead) {
+      const dx = p.target.x - p.x, dy = p.target.y - p.y;
+      const d = Math.hypot(dx,dy) || 1;
+      const step = p.speed * dt;
+      if (d <= step + p.target.r) {
+        // hit
+        applyHit(p);
+        p.dead = true;
+      } else {
+        p.x += dx/d * step; p.y += dy/d * step;
+      }
+    } else {
+      // target gone — fly forward until off-screen, then die
+      p.x += Math.cos(p.angle||0) * p.speed * dt;
+      p.y += Math.sin(p.angle||0) * p.speed * dt;
+      if (p.x<-20||p.y<-20||p.x>W+20||p.y>H+20) p.dead = true;
+    }
+  }
+  game.projectiles = game.projectiles.filter(p=>!p.dead);
+
+  // particles
+  for (const pt of game.particles) {
+    pt.life -= dt;
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+    pt.vy += 240 * dt;
+    pt.vx *= 0.96; pt.vy *= 0.99;
+  }
+  game.particles = game.particles.filter(p=>p.life>0);
+
+  // wave finished?
+  if (game.running && game.spawnQueue.length===0 && game.enemies.length===0) {
+    game.running = false;
+    game.gold += 25 + game.wave * 5;
+    syncHUD();
+    if (game.wave >= game.maxWave) endGame(true);
+    else {
+      toast(`Волна ${game.wave} закончилась · +${25+game.wave*5} 💰`);
+      game.autoWaveTimer = 5; // auto-start next in 5 seconds
+      updateStartBtn();
+    }
+  }
+
+  if (game.lives <= 0 && !game.ended) endGame(false);
+}
+
+function fireProjectile(t, target){
+  t.fireFlash = 0.18;
+  game.projectiles.push({
+    x:t.x, y:t.y - 16, target, speed:t.def.projSpeed, color:t.def.projColor,
+    dmg:t.dmg, splash:t.splash||0, slow:t.slow||0, slowDur:t.slowDur||0,
+    angle: t.angle, kind: t.type
+  });
+}
+
+function applyHit(p){
+  // splash
+  if (p.splash>0) {
+    for (const e of game.enemies) {
+      const d = distance(p,e);
+      if (d <= p.splash) {
+        const falloff = 1 - (d / p.splash) * 0.5;
+        damageEnemy(e, p.dmg * falloff, p);
+      }
+    }
+    for (let i=0;i<14;i++) spawnParticle(p.x,p.y,p.color);
+  } else {
+    if (p.target) damageEnemy(p.target, p.dmg, p);
+    for (let i=0;i<6;i++) spawnParticle(p.x,p.y,p.color);
+  }
+}
+
+function damageEnemy(e, dmg, p){
+  if (e.dead || e.deathT > 0) return;
+  e.hp -= dmg;
+  e.hitFlash = 0.18;
+  if (p && p.slow > 0) {
+    e.slowMul = Math.min(e.slowMul, 1 - p.slow);
+    e.slowT = Math.max(e.slowT, p.slowDur);
+  }
+  if (e.hp <= 0) {
+    e.deathT = 0.55; // animate death over half a second
+    game.gold += e.reward;
+    for (let i=0;i<18;i++) spawnParticle(e.x,e.y,e.color);
+    syncHUD();
+  }
+}
+
+function spawnParticle(x,y,color){
+  game.particles.push({
+    x,y, vx:(Math.random()-0.5)*160, vy:(Math.random()-0.8)*160,
+    life: 0.45 + Math.random()*0.4, color
+  });
+}
+
+function endGame(win){
+  game.ended = true;
+  document.getElementById("goTitle").textContent = win ? "Победа!" : "Город пал";
+  document.getElementById("goSub").textContent = win
+    ? `Все ${game.maxWave} волн отбиты. Золото: ${game.gold}.`
+    : `Дошёл до волны ${game.wave}. Попробуем ещё раз?`;
+  document.getElementById("gameover").classList.add("show");
+}
+
+// ============================================================
+// RENDER
+// ============================================================
+
+// Cache grass tile noise
+const grassCanvas = document.createElement("canvas");
+grassCanvas.width = W; grassCanvas.height = H;
+(function buildGrass(){
+  const g = grassCanvas.getContext("2d");
+  // base gradient
+  const grad = g.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,"#1f4233");
+  grad.addColorStop(1,"#152a22");
+  g.fillStyle = grad; g.fillRect(0,0,W,H);
+  // checker
+  for (let y=0;y<ROWS;y++){
+    for (let x=0;x<COLS;x++){
+      g.fillStyle = ((x+y)%2===0) ? "rgba(255,255,255,.025)" : "rgba(0,0,0,.06)";
+      g.fillRect(x*TILE, y*TILE, TILE, TILE);
+    }
+  }
+  // grass blades / dots
+  for (let i=0;i<1400;i++){
+    const x = Math.random()*W, y = Math.random()*H;
+    const tx = Math.floor(x/TILE), ty = Math.floor(y/TILE);
+    if (pathTiles.has(`${tx},${ty}`)) continue;
+    g.fillStyle = `rgba(${100+Math.random()*60|0},${160+Math.random()*60|0},${110+Math.random()*40|0},${0.18+Math.random()*0.25})`;
+    g.fillRect(x,y,1+Math.random()*1.5,1+Math.random()*1.5);
+  }
+  // stones
+  for (let i=0;i<70;i++){
+    const x = Math.random()*W, y = Math.random()*H;
+    const tx = Math.floor(x/TILE), ty = Math.floor(y/TILE);
+    if (pathTiles.has(`${tx},${ty}`)) continue;
+    g.fillStyle = "rgba(180,190,210,.18)";
+    g.beginPath();
+    g.ellipse(x,y, 2+Math.random()*3, 1.4+Math.random()*2, Math.random()*Math.PI, 0, Math.PI*2);
+    g.fill();
+  }
+})();
+
+// Cache path
+const pathCanvas = document.createElement("canvas");
+pathCanvas.width = W; pathCanvas.height = H;
+(function buildPath(){
+  const g = pathCanvas.getContext("2d");
+  // shadow
+  g.lineCap = "round"; g.lineJoin = "round";
+  g.strokeStyle = "rgba(0,0,0,.45)";
+  g.lineWidth = TILE - 6;
+  drawPathLine(g, 6);
+  // base sand
+  const grad = g.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,"#c8a86b");
+  grad.addColorStop(1,"#9c7d44");
+  g.strokeStyle = grad;
+  g.lineWidth = TILE - 14;
+  drawPathLine(g, 0);
+  // inner highlight
+  g.strokeStyle = "rgba(255,235,180,.18)";
+  g.lineWidth = TILE - 26;
+  drawPathLine(g, 0);
+  // speckle
+  g.globalCompositeOperation = "source-atop";
+  for (let i=0;i<800;i++){
+    g.fillStyle = `rgba(${120+Math.random()*80|0},${90+Math.random()*60|0},${50+Math.random()*40|0},${0.18+Math.random()*0.4})`;
+    g.fillRect(Math.random()*W, Math.random()*H, 1+Math.random()*2, 1+Math.random()*2);
+  }
+  g.globalCompositeOperation = "source-over";
+
+  function drawPathLine(g, yOff){
+    g.beginPath();
+    g.moveTo(waypoints[0].x, waypoints[0].y + yOff);
+    for (let i=1;i<waypoints.length;i++) g.lineTo(waypoints[i].x, waypoints[i].y + yOff);
+    g.stroke();
+  }
+})();
+
+function draw(){
+  // background
+  ctx.drawImage(grassCanvas, 0, 0);
+  ctx.drawImage(pathCanvas, 0, 0);
+
+  // grid hover & preview
+  if (game.hovered) {
+    const {col,row} = game.hovered;
+    if (col>=0&&row>=0&&col<COLS&&row<ROWS) {
+      const buildable = canBuild(col,row);
+      ctx.fillStyle = buildable ? "rgba(126,231,135,.18)" : "rgba(239,71,111,.22)";
+      ctx.fillRect(col*TILE, row*TILE, TILE, TILE);
+      ctx.strokeStyle = buildable ? "rgba(126,231,135,.6)" : "rgba(239,71,111,.6)";
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(col*TILE+1, row*TILE+1, TILE-2, TILE-2);
+
+      // preview range
+      if (game.selectedType && buildable) {
+        const def = TOWER_TYPES[game.selectedType];
+        const cx = col*TILE+TILE/2, cy = row*TILE+TILE/2;
+        ctx.beginPath();
+        ctx.arc(cx,cy,def.range,0,Math.PI*2);
+        ctx.fillStyle = "rgba(255,255,255,.04)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,.25)";
+        ctx.setLineDash([4,4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+  }
+
+  // selected tower range
+  if (game.selectedTower) {
+    const t = game.selectedTower;
+    ctx.beginPath();
+    ctx.arc(t.x,t.y,t.range,0,Math.PI*2);
+    ctx.fillStyle = "rgba(255,209,102,.07)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,209,102,.6)";
+    ctx.setLineDash([6,5]); ctx.stroke(); ctx.setLineDash([]);
+  }
+
+  // towers
+  for (const t of game.towers) drawTower(t);
+
+  // enemies
+  for (const e of game.enemies) drawEnemy(e);
+
+  // projectiles
+  for (const p of game.projectiles) drawProjectile(p);
+
+  // particles
+  for (const pt of game.particles) {
+    ctx.globalAlpha = Math.max(0, pt.life / 0.8);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(pt.x|0, pt.y|0, 2, 2);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawTower(t){
+  const {x,y,def,level,type} = t;
+  const img = SPRITES[type];
+
+  // recoil offset along firing direction
+  const recoil = t.fireFlash > 0 ? (t.fireFlash/0.18) * 3 : 0;
+  const rx = -Math.cos(t.angle) * recoil;
+  const ry = -Math.sin(t.angle) * recoil * 0.6;
+  // idle breathing scale
+  const br = 1 + Math.sin(t.breathe) * 0.012;
+
+  // shadow
+  ctx.fillStyle = "rgba(0,0,0,.42)";
+  ctx.beginPath(); ctx.ellipse(x, y+20, 22, 6.5, 0, 0, Math.PI*2); ctx.fill();
+
+  if (img && img.naturalWidth !== 0) {
+    const size = 92;
+    ctx.save();
+    ctx.translate(x + rx, y + ry);
+    ctx.scale(br, br);
+    ctx.drawImage(img, -size/2, -size + 22, size, size);
+    ctx.restore();
+
+    // muzzle flash burst
+    if (t.fireFlash > 0) {
+      const f = t.fireFlash / 0.18;
+      const mx = x + Math.cos(t.angle) * 22;
+      const my = (y - 18) + Math.sin(t.angle) * 14;
+      const grad = ctx.createRadialGradient(mx, my, 0, mx, my, 18*f + 4);
+      grad.addColorStop(0, `rgba(255,235,180,${0.9*f})`);
+      grad.addColorStop(0.4, `${def.accent}cc`);
+      grad.addColorStop(1, "rgba(255,200,80,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(mx, my, 18*f + 6, 0, Math.PI*2);
+      ctx.fill();
+    }
+  } else {
+    // fallback
+    ctx.fillStyle = def.color;
+    ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI*2); ctx.fill();
+  }
+
+  // level pips
+  for (let i=0;i<3;i++){
+    ctx.fillStyle = i < (level+1) ? def.accent : "rgba(255,255,255,.18)";
+    ctx.beginPath();
+    ctx.arc(x-8 + i*8, y+22, 2, 0, Math.PI*2);
+    ctx.fill();
+  }
+}
+
+function drawEnemy(e){
+  const img = SPRITES[e.kind];
+  const sizeMap = { grunt: 74, fast: 66, tank: 96, boss: 130 };
+  const size = sizeMap[e.kind] || 50;
+
+  // walking math
+  const ph = e.walkPhase;
+  const stepSin  = Math.sin(ph);
+  const stepCos  = Math.cos(ph);
+  const stepAbs  = Math.abs(stepSin);
+  // up-down bob (peak at mid-step, low at foot-plant)
+  const bobY = -Math.abs(Math.sin(ph)) * 3.0;
+  // squash on plant, stretch in air
+  const planted = 1 - stepAbs; // 1 when foot down
+  const sx = 1 + planted * 0.06;
+  const sy = 1 - planted * 0.06 + stepAbs * 0.03;
+  // body sway (left-right rotation)
+  let tilt = stepSin * 0.06; // ~3.5°
+  // forward lean when moving fast
+  const speedNorm = Math.min(1, (e.speed*e.slowMul) / 80);
+  tilt += stepCos * speedNorm * 0.04;
+  // hit shake
+  const shakeX = e.hitFlash > 0 ? (Math.random()-0.5) * 6 * (e.hitFlash/0.18) : 0;
+  const shakeY = e.hitFlash > 0 ? (Math.random()-0.5) * 4 * (e.hitFlash/0.18) : 0;
+
+  // death animation
+  let deathAlpha = 1, deathRot = 0, deathScale = 1;
+  if (e.deathT > 0) {
+    const t = 1 - (e.deathT / 0.55);
+    deathAlpha = 1 - t;
+    deathRot = t * 1.4 * (e.facing >= 0 ? 1 : -1);
+    deathScale = 1 - t * 0.2;
+  }
+
+  const gx = e.x + shakeX;
+  const gy = e.y + bobY + shakeY;
+
+  // shadow (squashes with step)
+  ctx.fillStyle = `rgba(0,0,0,${0.42 * deathAlpha})`;
+  const shW = e.r * (0.95 + planted*0.12);
+  const shH = e.r * (0.32 - planted*0.06);
+  ctx.beginPath(); ctx.ellipse(e.x, e.y + e.r - 1, shW, shH, 0, 0, Math.PI*2); ctx.fill();
+
+  if (img && img.naturalWidth !== 0) {
+    ctx.save();
+    ctx.globalAlpha = deathAlpha;
+    ctx.translate(gx, gy);
+    ctx.rotate(tilt + deathRot);
+    ctx.scale(e.facing * sx * deathScale, sy * deathScale);
+    // anchor: image drawn so feet sit at (0, +r)
+    ctx.drawImage(img, -size/2, -size*0.82, size, size);
+    // hit-flash overlay
+    if (e.hitFlash > 0) {
+      ctx.globalCompositeOperation = "source-atop";
+      ctx.globalAlpha = (e.hitFlash/0.18) * 0.5 * deathAlpha;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(-size/2, -size*0.82, size, size);
+      ctx.globalCompositeOperation = "source-over";
+    }
+    // slow tint
+    if (e.slowT > 0) {
+      ctx.globalCompositeOperation = "source-atop";
+      ctx.globalAlpha = 0.32 * deathAlpha;
+      ctx.fillStyle = "#7cc4ff";
+      ctx.fillRect(-size/2, -size*0.82, size, size);
+      ctx.globalCompositeOperation = "source-over";
+    }
+    ctx.restore();
+  } else {
+    // fallback circle while sprite loads
+    const grad = ctx.createRadialGradient(gx-e.r*0.3, gy-e.r*0.3, e.r*0.2, gx, gy, e.r);
+    grad.addColorStop(0, "#ffffff");
+    grad.addColorStop(0.15, e.color);
+    grad.addColorStop(1, e.core);
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(gx, gy, e.r, 0, Math.PI*2); ctx.fill();
+  }
+
+  // hp bar (skip during death anim)
+  if (e.deathT <= 0) {
+    const barW = e.r*2.4, h = 3.6;
+    const ratio = Math.max(0, e.hp / e.hpMax);
+    const barY = gy - e.r - 14;
+    ctx.fillStyle = "rgba(0,0,0,.55)";
+    roundRect(ctx, gx-barW/2, barY, barW, h, 1.8, true, false);
+    ctx.fillStyle = ratio > 0.5 ? "#7ee787" : ratio > 0.25 ? "#ffd166" : "#ef476f";
+    roundRect(ctx, gx-barW/2, barY, barW*ratio, h, 1.8, true, false);
+  }
+}
+
+function drawProjectile(p){
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  if (p.kind === "cannon") {
+    // bomb
+    ctx.fillStyle = "#0c1124";
+    ctx.beginPath(); ctx.arc(0,0,4,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle = p.color; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(0,0,4,0,Math.PI*2); ctx.stroke();
+  } else if (p.kind === "frost") {
+    ctx.rotate(performance.now()*0.01);
+    ctx.strokeStyle = p.color; ctx.lineWidth = 1.5;
+    for (let i=0;i<3;i++){
+      ctx.rotate(Math.PI/3);
+      ctx.beginPath(); ctx.moveTo(-4,0); ctx.lineTo(4,0); ctx.stroke();
+    }
+  } else {
+    // arrow
+    ctx.rotate(p.angle || 0);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.moveTo(6,0); ctx.lineTo(-4,2); ctx.lineTo(-4,-2); ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function roundRect(ctx,x,y,w,h,r,fill,stroke){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+  if (fill) ctx.fill();
+  if (stroke) ctx.stroke();
+}
+
+// ---------- Main loop ----------
+function loop(now){
+  const raw = (now - game.lastTime) / 1000;
+  game.lastTime = now;
+  const dt = Math.min(0.05, raw) * game.speed;
+  if (!game.ended) step(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame((t)=>{ game.lastTime = t; loop(t); });
+
+syncHUD();
+updateStartBtn();
+</script>
+</body>
+</html>
